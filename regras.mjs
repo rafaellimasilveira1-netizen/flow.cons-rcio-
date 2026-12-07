@@ -108,7 +108,7 @@ export function paraFront(ctx) {
     Prazo: String(r.Prazo || ''), Contemplada: String(r.Contemplada || ''), Experiencia: String(r['Experiência'] || ''), Disse: String(r['O que disse'] || ''), ObsDeia: String(r['Observação da Deia'] || ''),
     EtapaDeia: String(r['Etapa na Deia'] || ''), Origem: String(r.Origem || ''), Status: r.Status || 'Novo', Responsavel: String(r['Responsável'] || ''), Obs: String(r['Obs da Paula'] || ''),
     Recebido: String(r['Recebido em'] || ''), Atualizado: String(r['Atualizado em'] || ''), Quem: String(r['Quem mexeu'] || ''), Tf: String(r['Nosso número'] || '').padStart(4, '0').slice(-4).replace(/^0000$/, ''),
-    Chamou: String(r['Chamou em'] || ''), Ultimo: String(r['Último contato'] || ''), Tent: num(r.Tentativas), Ret: String(r['Voltar a falar em'] || ''), Obj: String(r.Objetivo || ''),
+    Chamou: String(r['Chamou em'] || '') || (r.Status && r.Status !== 'Novo' ? String(r['Atualizado em'] || '') : ''), Ultimo: String(r['Último contato'] || ''), Tent: num(r.Tentativas), Ret: String(r['Voltar a falar em'] || ''), Obj: String(r.Objetivo || ''),
     CredF: String(r['Faixa de crédito'] || ''), EntF: String(r['Faixa de entrada'] || ''), ParF: String(r['Faixa de parcela'] || ''), Mail: String(r['E-mail'] || ''), Camp: String(r['Campanha / anúncio'] || ''), Motivo: String(r.Motivo || ''), Temp: String(r.Temperatura || ''),
   }));
   return { leads, eu: ctx.eu, pessoas: ctx.pessoas.map((p) => ({ nome: p.nome, perfil: p.perfil })), closers: ctx.closers.map((p) => ({ nome: p.nome, meet: p.meet })), config: ctx.config, clientes, agenda, disp, agora: agora(), listas: { FIN, FONTE } };
