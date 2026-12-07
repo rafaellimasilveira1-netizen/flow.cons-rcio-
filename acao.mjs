@@ -8,7 +8,7 @@ export default async (req) => {
     try { c = JSON.parse((await req.text()) || '{}'); } catch { return json({ erro: 'Pedido inválido.' }, 400); }
     const fn = acoes[c.acao];
     if (!fn) return json({ erro: 'Ação desconhecida.' }, 400);
-    const ctx = await carregar(chaveDe(req));
+    const ctx = await carregar(chaveDe(req), { log: c.acao === 'historico' });
     const r = await fn(ctx, c);
     return json({ ok: true, ...r });
   } catch (e) {

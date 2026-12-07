@@ -36,8 +36,21 @@ Clientes, Agenda, Disponibilidade (horários de cada closer), Config (metas e di
 Dá pra olhar e filtrar tudo direto na planilha, mas edite pelo painel. Os dados têm formato fixo.
 
 
-Aba Leads (novo)
-- Os leads com interesse que a Deia qualifica no WhatsApp aparecem na aba Leads do painel, com o que a pessoa disse (valor, tipo, contemplada, entrada, observação).
-- A Paula marca o andamento (Novo, Chamou, Agendou, Sem retorno, Fechou, Descartado) e uma observação. Isso volta pro sistema de WhatsApp: se ela chamou ou agendou, a Deia para de falar com o cliente; Descartado vira Sem interesse.
-- O botão Agendar abre o Novo cliente já preenchido. Quando a reunião é marcada, o lead vira Agendou sozinho.
-- A aba Leads da planilha é criada automaticamente no primeiro lead. Não precisa mexer na planilha.
+Aba Hoje
+- É a primeira tela. "Precisa de você hoje" junta o que está pendente: leads sem chamar, retornos do dia, reunião sem resultado, confirmação da manhã, negociação e documentação paradas, no-show pra recuperar. "✓ Feito" tira o aviso até amanhã.
+- Mostra também leads pra chamar, chamados hoje (com meta), reuniões de hoje e quantos leads do mês viraram reunião.
+
+Aba Leads
+- Entradas: a Deia (WhatsApp, pelo receberLead), "+ Novo lead", "Subir planilha" (CSV ou Excel; serve a planilha do formulário do Instagram) e, no futuro, o formulário do Instagram direto pelo receberLead.
+- Clicar em WhatsApp abre a conversa com a mensagem pronta, conta a tentativa e marca "Chamou" com data e hora (dá pra desligar em Configurações).
+- Cada lead tem observação, temperatura (Quente/Morno/Frio, automática ou marcada na mão), data de "voltar a falar", motivo de descarte e botão pra editar os dados. Tudo grava quem mexeu.
+- Agendar abre o formulário no próprio lead, só com o que falta. Cria o Cliente e a Reunião e o lead vira Agendou. Quando o cliente chega em Aguardando documentação, o lead vira Fechou sozinho.
+- Os leads novos da Deia vão pra closer escolhida em Configurações (padrão: a primeira closer, não o gestor).
+- Origem: Deia e planilha do Instagram = Tráfego; outras planilhas = Repescagem; manual = a closer escolhe ao agendar.
+- A aba Leads da planilha ganha colunas novas no fim, sozinha. Não precisa mexer na planilha.
+
+Configurações (gestor)
+- Em "Leads e alertas": responsável dos leads novos, meta de chamadas por dia (0 desliga), horas sem chamar, dias parado, tentativas, negociação/documentação paradas, mensagem de abertura, mensagem de no-show, motivos de descarte, link do Meet nas mensagens (desligado por padrão) e "Voltar ao padrão". Fica salvo na aba Config da planilha.
+
+Painel
+- Resultado dos leads por origem e por anúncio (chamados, viraram reunião, fecharam).

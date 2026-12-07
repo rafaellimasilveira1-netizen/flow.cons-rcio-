@@ -7,7 +7,10 @@ export const FONTE = ['Tráfego', 'Repescagem', 'Discador', 'Indicação', 'Inst
 export const CLI = ['ID', 'Telefone', 'Nome', 'Sexo', 'Tel', 'Finalidade', 'Fonte', 'Crédito', 'Entrada', 'Parcela', 'Observações', 'Nº de cadastros', 'Status', 'SDR', 'Closer', 'Cadastrado em', 'Atualizado em', 'Pago em'];
 export const AG = ['ID', 'Telefone', 'Closer', 'SDR (quem agendou)', 'Início', 'Fim', 'Status', 'Resultado', 'Parecer da closer', 'Confirmação da manhã', 'Confirmação de 20 min', 'Criado em', 'Atualizado em'];
 // Aba Leads: quem a Deia (WhatsApp) qualificou com interesse. A Paula chama e marca o andamento.
-export const LEADS = ['ID', 'Telefone', 'Nome', 'Tipo', 'Crédito', 'Entrada', 'Parcela', 'Prazo', 'Contemplada', 'Experiência', 'O que disse', 'Observação da Deia', 'Etapa na Deia', 'Origem', 'Status', 'Responsável', 'Obs da Paula', 'Recebido em', 'Atualizado em', 'Quem mexeu', 'Nosso número'];
+// colunas novas ficam sempre no fim (a Deia e o resto continuam lendo as de antes)
+export const LEADS_NOVAS = ['Chamou em', 'Último contato', 'Tentativas', 'Voltar a falar em', 'Objetivo', 'Faixa de crédito', 'Faixa de entrada', 'Faixa de parcela', 'E-mail', 'Campanha / anúncio', 'ID Meta', 'Motivo', 'Temperatura'];
+export const LEADCFG_PADRAO = { resp: '', chamouAuto: true, horasSemChamar: 1, diasParado: 3, temp: true, tentMax: 5, msg: 'Oi, {nome}! Aqui é {closer}, da Flow Capital. Vi que você pediu informações sobre cota de repasse. Ainda está procurando?', motivos: ['Sem interesse', 'Sem condição financeira', 'Já comprou', 'Fora do perfil', 'Número errado', 'Outro'], metaChamadas: 10, meetMsg: false, negDias: 3, docDias: 3, msgNoShow:'Oi, {nome}! Tudo bem? Vi que não conseguimos nos falar na reunião. Quer que eu remarque um novo horário?' };
+export const LEADS = ['ID', 'Telefone', 'Nome', 'Tipo', 'Crédito', 'Entrada', 'Parcela', 'Prazo', 'Contemplada', 'Experiência', 'O que disse', 'Observação da Deia', 'Etapa na Deia', 'Origem', 'Status', 'Responsável', 'Obs da Paula', 'Recebido em', 'Atualizado em', 'Quem mexeu', 'Nosso número', ...LEADS_NOVAS];
 export const ST_LEAD = ['Novo', 'Chamou', 'Agendou', 'Sem retorno', 'Fechou', 'Descartado'];
 const DIAS = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
 
@@ -47,15 +50,32 @@ export function slotsDoDia(disp, closer, data) {
   return [...out].sort((x, y) => x - y).map((t) => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'));
 }
 
+/* ---------- configuração de leads (a Config da planilha manda; o padrão preenche o que faltar) ---------- */
+const sim = (v, pad) => (v === '' || v == null ? pad : ['sim', 's', 'true', '1', 'x'].includes(norm(v)));
+const inteiro = (v, pad, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : pad; };
+export function leadCfg(cfg, pessoas) {
+  const P = LEADCFG_PADRAO;
+  const resp = String(cfg.lead_responsavel || '').trim();
+  const motivos = String(cfg.lead_motivos || '').split('|').map((x) => x.trim()).filter(Boolean);
+  return {
+    resp: pessoas.some((p) => p.perfil !== 'sdr' && norm(p.nome) === norm(resp)) ? pessoas.find((p) => norm(p.nome) === norm(resp)).nome : '',
+    chamouAuto: sim(cfg.lead_chamou_auto, P.chamouAuto), horasSemChamar: inteiro(cfg.lead_horas_sem_chamar, P.horasSemChamar, 1, 72), diasParado: inteiro(cfg.lead_dias_parado, P.diasParado, 1, 60),
+    temp: sim(cfg.lead_temperatura, P.temp), tentMax: inteiro(cfg.lead_tentativas_max, P.tentMax, 2, 20), msg: String(cfg.lead_mensagem || '').trim() || P.msg,
+    motivos: motivos.length ? motivos.slice(0, 12) : P.motivos, metaChamadas: inteiro(cfg.meta_chamadas_dia, P.metaChamadas, 0, 500), meetMsg: sim(cfg.meet_na_mensagem, P.meetMsg),
+    negDias: inteiro(cfg.neg_dias_parada, P.negDias, 1, 60), docDias: inteiro(cfg.doc_dias_parada, P.docDias, 1, 60), msgNoShow: String(cfg.lead_msg_noshow || '').trim() || P.msgNoShow, msgNoShow: String(cfg.lead_msg_noshow || '').trim() || P.msgNoShow,
+  };
+}
+
 /* ---------- carrega tudo e identifica quem está chamando ---------- */
-export async function carregar(chave) {
-  const [[acessos, clientes, agenda, log, config], [disp]] = await Promise.all([
-    ler(["'Acessos'!A1:H100", "'Clientes'!A1:R", "'Agenda'!A1:M", "'Log'!A1:E", "'Config'!A1:C100"], 'raw'),
+// opts.log: o Log só é lido quando alguém abre o histórico de um cliente (ele só cresce e deixava tudo lento)
+export async function carregar(chave, opts = {}) {
+  const [[acessos, clientes, agenda, config, log = []], [disp]] = await Promise.all([
+    ler(["'Acessos'!A1:H100", "'Clientes'!A1:R", "'Agenda'!A1:M", "'Config'!A1:C100", ...(opts.log ? ["'Log'!A1:E"] : [])], 'raw'),
     ler(["'Disponibilidade'!A1:G"], 'fmt'),
   ]);
   // a aba Leads pode ainda não existir (é criada no primeiro lead que chega)
-  let leads = [];
-  try { leads = objs((await ler(["'Leads'!A1:U"], 'raw'))[0]); } catch { leads = []; }
+  let leads = [], leadsCab = 0;
+  try { const lv = (await ler([`'Leads'!A1:${letra(LEADS.length - 1)}`], 'raw'))[0] || []; leadsCab = (lv[0] || []).length; leads = objs(lv); } catch { leads = []; leadsCab = 0; }
   const eu = acharAcesso(acessos, chave);
   if (!eu) throw new Erro('Link inválido ou desativado. Fale com o gestor.', 401);
   const ah = (acessos[0] || []).map(norm);
@@ -65,8 +85,8 @@ export async function carregar(chave) {
   const cfg = {}; objs(config).forEach((r) => { cfg[String(r.Item).trim()] = r.Valor; });
   const meta = {}; pessoas.forEach((p) => { meta[p.nome] = num(cfg['meta_reunioes_' + p.nome]); });
   const metaProsp = {}; pessoas.forEach((p) => { metaProsp[p.nome] = num(cfg['meta_prospeccao_' + p.nome]); });
-  const config_ = { meta, metaProsp, metaCred: num(cfg.meta_credito), superCred: num(cfg.super_meta_credito), folgas: String(cfg.folgas || '').split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) };
-  return { eu, pessoas, closers, cfg, config: config_, clientes: objs(clientes), agenda: objs(agenda), disp: objs(disp), log: objs(log), acessosRaw: acessos, leads };
+  const config_ = { meta, metaProsp, metaCred: num(cfg.meta_credito), superCred: num(cfg.super_meta_credito), folgas: String(cfg.folgas || '').split(/[\s,;]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)), leads: leadCfg(cfg, pessoas) };
+  return { eu, pessoas, closers, cfg, config: config_, clientes: objs(clientes), agenda: objs(agenda), disp: objs(disp), log: objs(log), acessosRaw: acessos, leads, leadsCab };
 }
 
 /* ---------- formato que o painel recebe ---------- */
@@ -76,7 +96,7 @@ export function paraFront(ctx) {
   const clientes = ctx.clientes.map((r) => ({
     Telefone: fone(r.Telefone), Nome: String(r.Nome || ''), Sexo: r.Sexo || '', Tel: String(r.Tel || '').padStart(4, '0').slice(-4), Finalidade: r.Finalidade || '', Fonte: r.Fonte || '',
     Credito: num(r['Crédito']), Entrada: num(r.Entrada), Parcela: num(r.Parcela), Obs: String(r['Observações'] || ''), cad: num(r['Nº de cadastros']) || 1,
-    Status: r.Status || 'Novo', SDR: r.SDR || '', Closer: r.Closer || '', PagoEm: dataIso(r['Pago em']), Log: (logs[fone(r.Telefone)] || []).slice(0, 60),
+    Status: r.Status || 'Novo', SDR: r.SDR || '', Closer: r.Closer || '', PagoEm: dataIso(r['Pago em']), Atual: String(r['Atualizado em'] || '').slice(0, 16), Log: (logs[fone(r.Telefone)] || []).slice(0, 60),
   }));
   const agenda = ctx.agenda.map((r) => ({
     ID: r.ID, Telefone: fone(r.Telefone), Closer: r.Closer || '', SDR: r['SDR (quem agendou)'] || '', ini: String(r['Início'] || '').slice(0, 16), Status: r.Status || '',
@@ -88,6 +108,8 @@ export function paraFront(ctx) {
     Prazo: String(r.Prazo || ''), Contemplada: String(r.Contemplada || ''), Experiencia: String(r['Experiência'] || ''), Disse: String(r['O que disse'] || ''), ObsDeia: String(r['Observação da Deia'] || ''),
     EtapaDeia: String(r['Etapa na Deia'] || ''), Origem: String(r.Origem || ''), Status: r.Status || 'Novo', Responsavel: String(r['Responsável'] || ''), Obs: String(r['Obs da Paula'] || ''),
     Recebido: String(r['Recebido em'] || ''), Atualizado: String(r['Atualizado em'] || ''), Quem: String(r['Quem mexeu'] || ''), Tf: String(r['Nosso número'] || '').padStart(4, '0').slice(-4).replace(/^0000$/, ''),
+    Chamou: String(r['Chamou em'] || ''), Ultimo: String(r['Último contato'] || ''), Tent: num(r.Tentativas), Ret: String(r['Voltar a falar em'] || ''), Obj: String(r.Objetivo || ''),
+    CredF: String(r['Faixa de crédito'] || ''), EntF: String(r['Faixa de entrada'] || ''), ParF: String(r['Faixa de parcela'] || ''), Mail: String(r['E-mail'] || ''), Camp: String(r['Campanha / anúncio'] || ''), Motivo: String(r.Motivo || ''), Temp: String(r.Temperatura || ''),
   }));
   return { leads, eu: ctx.eu, pessoas: ctx.pessoas.map((p) => ({ nome: p.nome, perfil: p.perfil })), closers: ctx.closers.map((p) => ({ nome: p.nome, meet: p.meet })), config: ctx.config, clientes, agenda, disp, agora: agora(), listas: { FIN, FONTE } };
 }
@@ -137,10 +159,36 @@ const ehCloserDe = (ctx, a) => ctx.eu.perfil === 'gestor' || (ctx.eu.perfil === 
 const leadGravar = (r) => gravar(`'Leads'!A${r._linha}:${letra(LEADS.length - 1)}${r._linha}`, [linhaDe(LEADS, r)]);
 const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 
+/** Aceita 'YYYY-MM-DD HH:MM', 'YYYY-MM-DDTHH:MM' ou ISO com fuso; devolve 'YYYY-MM-DD HH:MM' no horário de São Paulo ('' se não entender). */
+function dataHora(v) {
+  const x = String(v == null ? '' : v).trim();
+  if (!x) return '';
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(x)) return x.replace('T', ' ');
+  const d = new Date(x);
+  return isNaN(d) ? '' : d.toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16);
+}
+/** Quem recebe o lead: a closer escolhida no envio, senão a da Configuração, senão a primeira closer (não o gestor). */
+function respPadrao(ctx, nome) {
+  const por = (n) => ctx.closers.find((x) => n && norm(x.nome) === norm(n));
+  return (por(nome) || por(ctx.config.leads.resp) || ctx.closers.find((x) => x.perfil === 'closer') || ctx.closers[0] || { nome: '' }).nome;
+}
+/** A aba Leads é criada no primeiro lead; se faltar coluna nova no cabeçalho, completa (só no fim). */
+async function garantirLeads(ctx) {
+  if (!ctx.leadsCab) { await criarAba('Leads', LEADS); ctx.leadsCab = LEADS.length; }
+  else if (ctx.leadsCab < LEADS.length) { await gravar(`'Leads'!A1:${letra(LEADS.length - 1)}1`, [LEADS]); ctx.leadsCab = LEADS.length; }
+}
+/** Cliente chegou numa etapa de venda fechada: o lead dele vira "Fechou" sozinho. */
+async function sincronizarLead(ctx, tel, status) {
+  if (!trava(status)) return;
+  const ld = (ctx.leads || []).find((r) => fone(r.Telefone) === tel);
+  if (!ld || ld.Status === 'Fechou') return;
+  await leadGravar({ ...ld, Status: 'Fechou', 'Voltar a falar em': '', 'Chamou em': ld['Chamou em'] || agora(), 'Atualizado em': agora(), 'Quem mexeu': ctx.eu.nome }).catch(() => {});
+}
+
 /* ---------- ações ---------- */
 export const acoes = {
-  // Chega do sistema de WhatsApp (chave da Deia, perfil SDR). Mesmo telefone = mesma linha: atualiza os dados e o que a pessoa disse,
-  // mas nunca mexe no Status nem na Obs que a Paula marcou.
+  // Chega do sistema de WhatsApp (chave da Deia, perfil SDR) ou de uma ligação do Instagram (Zapier/Make com uma chave de SDR).
+  // Mesmo telefone = mesma linha: atualiza os dados e o que a pessoa disse, mas nunca mexe no Status nem na Obs que a Paula marcou.
   async receberLead(ctx, c) {
     if (!['sdr', 'gestor'].includes(ctx.eu.perfil)) throw new Erro('Só a SDR (ou o gestor) manda lead.', 403);
     const tel = fone(c.telefone);
@@ -149,21 +197,77 @@ export const acoes = {
     const dados = {
       Telefone: tel, Nome: txt(c.nome, 80), Tipo: txt(c.tipo, 40), 'Crédito': num(c.cred) || '', Entrada: num(c.ent) || '', Parcela: num(c.par) || '', Prazo: txt(c.prazo, 60),
       Contemplada: txt(c.contemplada, 20), 'Experiência': txt(c.experiencia, 60), 'O que disse': txt(c.resumo, 500), 'Observação da Deia': txt(c.obs, 200), 'Etapa na Deia': txt(c.etapa, 40),
-      Origem: txt(c.origem, 40) || 'WhatsApp', 'Atualizado em': t, 'Nosso número': /^\d{4}$/.test(String(c.tf || '')) ? String(c.tf) : '',
+      Origem: txt(c.origem, 80) || 'WhatsApp', 'Atualizado em': t, 'Nosso número': /^\d{4}$/.test(String(c.tf || '')) ? String(c.tf) : '',
+      Objetivo: txt(c.objetivo, 60), 'Faixa de crédito': txt(c.faixa_credito, 40), 'Faixa de entrada': txt(c.faixa_entrada, 40), 'Faixa de parcela': txt(c.faixa_parcela, 40),
+      'E-mail': txt(c.email, 80), 'Campanha / anúncio': txt(c.campanha, 120), 'ID Meta': txt(c.id_meta, 40),
     };
-    if (!ctx.leads.length && !(await ler(["'Leads'!A1:A1"]).then((x) => (x[0] || []).length).catch(() => 0))) await criarAba('Leads', LEADS);
-    const ex = ctx.leads.find((r) => fone(r.Telefone) === tel);
+    await garantirLeads(ctx);
+    const ex = ctx.leads.find((r) => fone(r.Telefone) === tel || (dados['ID Meta'] && String(r['ID Meta'] || '') === dados['ID Meta']));
     if (ex) {
       // valor/tipo vazio no envio não apaga o que já tinha
-      for (const k of Object.keys(dados)) if (dados[k] === '' && ex[k] !== '') delete dados[k];
+      for (const k of Object.keys(dados)) if (dados[k] === '' && ex[k] !== '' && ex[k] != null) delete dados[k];
       await leadGravar({ ...ex, ...dados });
       return { id: ex.ID, status: ex.Status || 'Novo', msg: 'Lead atualizado.' };
     }
-    const resp = ctx.closers.find((x) => norm(x.nome) === norm(c.closer)) || ctx.closers[0];
-    const novo = { ID: id('L'), ...dados, Status: 'Novo', 'Responsável': resp ? resp.nome : '', 'Obs da Paula': '', 'Recebido em': t, 'Quem mexeu': ctx.eu.nome };
+    const novo = { ID: id('L'), ...dados, Status: 'Novo', 'Responsável': respPadrao(ctx, c.closer), 'Obs da Paula': '', 'Recebido em': dataHora(c.recebido) || t, 'Quem mexeu': ctx.eu.nome };
     await adicionar('Leads', [linhaDe(LEADS, novo)]);
     await logar(ctx, tel, 'Lead com interesse chegou do WhatsApp');
     return { id: novo.ID, status: 'Novo', msg: 'Lead recebido.' };
+  },
+
+  // Lead digitado na mão: só nome e telefone são obrigatórios
+  async novoLead(ctx, c) {
+    const tel = fone(c.telefone), nome = txt(c.nome, 80);
+    if (nome.length < 2) throw new Erro('Preencha o nome.');
+    if (tel.length < 10 || tel.length > 11) throw new Erro('Telefone inválido. Use DDD + número.');
+    if (ctx.leads.some((r) => fone(r.Telefone) === tel)) throw new Erro('Esse telefone já está em Leads.', 409);
+    if (achaCli(ctx, tel)) throw new Erro('Esse telefone já é cliente.', 409);
+    await garantirLeads(ctx);
+    const t = agora();
+    const novo = { ID: id('L'), Telefone: tel, Nome: nome, Tipo: FIN.includes(c.tipo) ? c.tipo : '', 'Crédito': num(c.cred) || '', Origem: 'Manual', Status: 'Novo', 'Responsável': respPadrao(ctx), 'Obs da Paula': txt(c.obs, 500), 'Recebido em': t, 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome };
+    await adicionar('Leads', [linhaDe(LEADS, novo)]);
+    await logar(ctx, tel, 'Lead cadastrado na mão');
+    return { msg: 'Lead salvo. Já está em "Pra chamar".' };
+  },
+
+  // Planilha inteira (o painel já normaliza as colunas no navegador). Ignora telefone que já está em Leads, em Clientes ou repetido no arquivo.
+  async importarLeads(ctx, c) {
+    const rows = Array.isArray(c.linhas) ? c.linhas : [];
+    if (!rows.length) throw new Erro('A planilha veio vazia.');
+    if (rows.length > 2000) throw new Erro('Passou de 2.000 linhas. Divida a planilha em partes.');
+    const arq = txt(c.arquivo, 60) || 'planilha';
+    await garantirLeads(ctx);
+    const t = agora();
+    const tels = new Set(ctx.leads.map((r) => fone(r.Telefone))), idsMeta = new Set(ctx.leads.map((r) => String(r['ID Meta'] || '')).filter(Boolean)), clis = new Set(ctx.clientes.map((r) => fone(r.Telefone)));
+    const res = { ok: 0, lead: 0, cli: 0, rep: 0, inv: 0, total: rows.length };
+    const novas = [];
+    for (const r of rows) {
+      const tel = fone(r.tel), nome = txt(r.nome, 80), idm = txt(r.idx, 40);
+      if (tel.length < 10 || tel.length > 11 || nome.length < 2) { res.inv++; continue; }
+      if (novas.some((x) => x.Telefone === tel)) { res.rep++; continue; }
+      if (tels.has(tel) || (idm && idsMeta.has(idm))) { res.lead++; continue; }
+      if (clis.has(tel)) { res.cli++; continue; }
+      novas.push({ ID: id('L') + novas.length, Telefone: tel, Nome: nome, Tipo: '', 'Crédito': num(r.cred) || '', Entrada: num(r.ent) || '', Parcela: num(r.par) || '', Origem: 'Planilha: ' + arq, Status: 'Novo', 'Responsável': respPadrao(ctx),
+        'Recebido em': dataHora(r.rec) || t, 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome, Objetivo: txt(r.obj, 60), 'Faixa de crédito': txt(r.credF, 40), 'Faixa de entrada': txt(r.entF, 40), 'Faixa de parcela': txt(r.parF, 40),
+        'E-mail': txt(r.mail, 80), 'Campanha / anúncio': txt(r.camp, 120), 'ID Meta': idm, 'Obs da Paula': txt(r.obs, 500) });
+      res.ok++;
+    }
+    for (let i = 0; i < novas.length; i += 400) await adicionar('Leads', novas.slice(i, i + 400).map((n) => linhaDe(LEADS, n)));
+    await logar(ctx, '', `Importou a planilha ${arq}: ${res.ok} leads novos, ${res.lead} já estavam em Leads, ${res.cli} já eram clientes`);
+    return { ...res, msg: `${res.ok} leads importados.` };
+  },
+
+  // Clicou em WhatsApp: conta a tentativa e, se estiver ligado, marca "Chamou" com data e hora
+  async chamouLead(ctx, c) {
+    const tel = fone(c.telefone), ex = ctx.leads.find((r) => fone(r.Telefone) === tel);
+    if (!ex) throw new Erro('Lead não encontrado.', 404);
+    await garantirLeads(ctx);
+    const t = agora(), auto = ctx.config.leads.chamouAuto;
+    const novo = { ...ex, 'Último contato': t, Tentativas: (num(ex.Tentativas) || 0) + 1, 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome };
+    if (auto && (ex.Status || 'Novo') === 'Novo') { novo.Status = 'Chamou'; if (!novo['Chamou em']) novo['Chamou em'] = t; }
+    await leadGravar(novo);
+    await logar(ctx, tel, `Lead: chamou no WhatsApp (${novo.Tentativas}ª tentativa)`);
+    return { status: novo.Status || 'Novo', tentativas: novo.Tentativas, msg: 'Chamada registrada.' };
   },
 
   async leadStatus(ctx, c) {
@@ -171,13 +275,56 @@ export const acoes = {
     const ex = ctx.leads.find((r) => fone(r.Telefone) === tel);
     if (!ex) throw new Erro('Lead não encontrado.', 404);
     if (c.status != null && !ST_LEAD.includes(c.status)) throw new Erro('Status inválido.');
+    await garantirLeads(ctx);
     const t = agora();
     const novo = { ...ex, 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome };
-    if (c.status != null) novo.Status = c.status;
-    if (c.obs != null) novo['Obs da Paula'] = txt(c.obs, 500);
+    const partes = [];
+    if (c.status != null) {
+      novo.Status = c.status; partes.push(`marcou ${c.status}`);
+      if (c.status !== 'Novo' && !novo['Chamou em']) novo['Chamou em'] = t;
+      if (['Novo', 'Agendou', 'Fechou', 'Descartado', 'Sem retorno'].includes(c.status)) novo['Voltar a falar em'] = '';
+      if (c.status === 'Descartado' && c.motivo != null) novo.Motivo = txt(c.motivo, 60);
+      if (c.status === 'Novo') novo.Motivo = '';
+    }
+    if (c.temp != null) { if (!['Quente', 'Morno', 'Frio', ''].includes(c.temp)) throw new Erro('Temperatura inválida.'); novo.Temperatura = c.temp; partes.push(c.temp ? `marcou ${c.temp}` : 'tirou a temperatura'); }
+    if (c.obs != null) { novo['Obs da Paula'] = txt(c.obs, 500); partes.push(`anotou "${txt(c.obs, 100)}"`); }
+    if (c.ret != null) {
+      const r = c.ret === '' ? '' : dataHora(c.ret);
+      if (c.ret !== '' && !r) throw new Erro('Data de retorno inválida.');
+      novo['Voltar a falar em'] = r; partes.push(r ? `voltar a falar em ${r.slice(8, 10)}/${r.slice(5, 7)} ${r.slice(11)}` : 'tirou a data de retorno');
+    }
+    if (c.responsavel != null) {
+      if (ctx.eu.perfil !== 'gestor') throw new Erro('Só o gestor passa o lead pra outra pessoa.', 403);
+      const p = ctx.closers.find((x) => norm(x.nome) === norm(c.responsavel));
+      if (!p) throw new Erro('Escolha uma closer.');
+      novo['Responsável'] = p.nome; partes.push(`passou pra ${p.nome}`);
+    }
     await leadGravar(novo);
-    await logar(ctx, tel, c.status != null ? `Lead: ${c.status}` : 'Lead: anotou observação');
-    return { msg: c.status != null ? `Lead marcado como ${c.status}.` : 'Observação salva.' };
+    await logar(ctx, tel, 'Lead: ' + (partes.join(', ') || 'atualizado'));
+    return { msg: c.status != null ? `Lead marcado como ${c.status}.` : c.ret != null ? 'Retorno salvo.' : c.responsavel != null ? 'Lead passado.' : 'Observação salva.' };
+  },
+
+  // Editar os dados do lead antes (ou depois) de chamar; guarda quem mexeu e o que mudou
+  async editarLead(ctx, c) {
+    const tel = fone(c.telefone), ex = ctx.leads.find((r) => fone(r.Telefone) === tel);
+    if (!ex) throw new Erro('Lead não encontrado.', 404);
+    const nome = txt(c.nome, 80);
+    if (nome.length < 2) throw new Erro('Preencha o nome.');
+    await garantirLeads(ctx);
+    const t = agora(), novo = { ...ex, 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome };
+    const mud = [], set = (k, rot, v) => { if (String(ex[k] == null ? '' : ex[k]) !== String(v)) { mud.push(rot); novo[k] = v; } };
+    set('Nome', 'nome', nome); set('Tipo', 'tipo', FIN.includes(c.tipo) ? c.tipo : ''); set('Crédito', 'crédito', num(c.cred) || ''); set('Entrada', 'entrada', num(c.ent) || ''); set('Parcela', 'parcela', num(c.par) || '');
+    set('Objetivo', 'objetivo', txt(c.obj, 60)); set('E-mail', 'e-mail', txt(c.mail, 80));
+    if (!mud.length) return { msg: 'Nada mudou.' };
+    await leadGravar(novo);
+    await logar(ctx, tel, 'Lead: editou ' + mud.join(', '));
+    return { msg: 'Lead atualizado.' };
+  },
+
+  // Histórico de um cliente (o Log inteiro só é lido aqui)
+  async historico(ctx, c) {
+    const tel = fone(c.telefone);
+    return { log: ctx.log.filter((r) => fone(r.Telefone) === tel).reverse().slice(0, 60).map((r) => ({ em: String(r['Data e hora']), por: r.Quem, o: r['Ação'] })) };
   },
 
   async salvarCliente(ctx, c) {
@@ -208,7 +355,8 @@ export const acoes = {
     }
     // veio da aba Leads: marca o lead como agendado (ou chamado)
     const ld = (ctx.leads || []).find((r) => fone(r.Telefone) === tel);
-    if (ld && !['Fechou', 'Descartado'].includes(ld.Status)) await leadGravar({ ...ld, Status: agendar ? 'Agendou' : (ld.Status === 'Novo' ? 'Chamou' : ld.Status), 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome }).catch(() => {});
+    if (ld && !['Fechou', 'Descartado'].includes(ld.Status)) await leadGravar({ ...ld, Status: agendar ? 'Agendou' : (ld.Status === 'Novo' ? 'Chamou' : ld.Status), 'Chamou em': ld['Chamou em'] || t, 'Voltar a falar em': agendar ? '' : ld['Voltar a falar em'], 'Atualizado em': t, 'Quem mexeu': ctx.eu.nome }).catch(() => {});
+    if (et) await sincronizarLead(ctx, tel, et);
     return { msg: (ex ? `Cliente já existia (cadastro nº ${cadN}), dados atualizados. ` : 'Cliente cadastrado. ') + (et ? `Etapa: ${et}.` : agendar ? `Reunião marcada com ${h.cl.nome} em ${h.ini.slice(8, 10)}/${h.ini.slice(5, 7)} às ${h.ini.slice(11)}.` : 'Sem reunião marcada ainda.'), agendou: agendar };
   },
 
@@ -266,6 +414,7 @@ export const acoes = {
     const cli = achaCli(ctx, tel);
     if (cli && norm(cli.Status) !== 'pago') await cliGravar({ ...cli, Status: mapa[1], 'Atualizado em': t });
     await logar(ctx, tel, `Resultado da reunião: ${c.resultado}. Parecer: ${parecer}`);
+    await sincronizarLead(ctx, tel, mapa[1]);
     return { msg: 'Resultado e parecer salvos.' };
   },
 
@@ -276,6 +425,7 @@ export const acoes = {
     const semCloser = !cli.Closer && ctx.eu.perfil !== 'sdr' ? { Closer: ctx.eu.nome } : {};
     await cliGravar({ ...cli, ...semCloser, Status: c.etapa, 'Atualizado em': agora(), 'Pago em': c.etapa === 'Pago' ? hojeStr() : '' });
     await logar(ctx, tel, `Mudou a etapa da venda para ${c.etapa}`);
+    await sincronizarLead(ctx, tel, c.etapa);
     return { msg: `Etapa atualizada: ${c.etapa}.` };
   },
 
@@ -320,6 +470,26 @@ export const acoes = {
     if (c.metaProsp) for (const [nome, n] of Object.entries(c.metaProsp)) { if (ctx.pessoas.some((p) => p.nome === nome)) await set('meta_prospeccao_' + nome, Math.max(0, parseInt(n, 10) || 0), 'Prospecção própria: reuniões realizadas por dia útil'); }
     if (c.metaCred != null) await set('meta_credito', num(c.metaCred), 'Meta de crédito pago no mês (por pessoa)');
     if (c.superCred != null) await set('super_meta_credito', num(c.superCred), 'Super meta de crédito pago no mês');
+    if (c.leads) {
+      const L = c.leads, P = LEADCFG_PADRAO, sn = (v) => (v ? 'sim' : 'não'), ni = (v, d, mx = 365) => Math.min(mx, Math.max(0, parseInt(v, 10) || 0) || d);
+      if (c.leads.padrao) {
+        for (const [k, v] of Object.entries({ lead_responsavel: '', lead_chamou_auto: 'sim', lead_horas_sem_chamar: P.horasSemChamar, lead_dias_parado: P.diasParado, lead_temperatura: 'sim', lead_tentativas_max: P.tentMax, lead_mensagem: P.msg, lead_motivos: P.motivos.join('|'), meta_chamadas_dia: P.metaChamadas, meet_na_mensagem: 'não', neg_dias_parada: P.negDias, doc_dias_parada: P.docDias, lead_msg_noshow: P.msgNoShow })) await set(k, v, 'Leads (padrão)');
+      } else {
+        if (L.resp != null) await set('lead_responsavel', ctx.closers.some((x) => x.nome === L.resp) ? L.resp : '', 'Quem recebe os leads novos');
+        if (L.chamouAuto != null) await set('lead_chamou_auto', sn(L.chamouAuto), 'Marcar "Chamou" ao clicar no WhatsApp');
+        if (L.horasSemChamar != null) await set('lead_horas_sem_chamar', ni(L.horasSemChamar, 1, 720), 'Horas até o lead novo virar alerta');
+        if (L.diasParado != null) await set('lead_dias_parado', ni(L.diasParado, 3), 'Dias sem mexer até o lead virar alerta');
+        if (L.temp != null) await set('lead_temperatura', sn(L.temp), 'Mostrar Quente/Morno/Frio');
+        if (L.tentMax != null) await set('lead_tentativas_max', ni(L.tentMax, 5, 50), 'Tentativas até sugerir "Sem retorno"');
+        if (L.msg != null) await set('lead_mensagem', txt(L.msg, 500) || P.msg, 'Mensagem de abertura ({nome}, {closer})');
+        if (Array.isArray(L.motivos)) await set('lead_motivos', L.motivos.map((m) => txt(m, 40)).filter(Boolean).join('|') || P.motivos.join('|'), 'Motivos de descarte');
+        if (L.metaChamadas != null) await set('meta_chamadas_dia', Math.max(0, parseInt(L.metaChamadas, 10) || 0), 'Meta de leads chamados por dia (0 = desligado)');
+        if (L.meetMsg != null) await set('meet_na_mensagem', sn(L.meetMsg), 'Link do Meet na mensagem de confirmação');
+        if (L.negDias != null) await set('neg_dias_parada', ni(L.negDias, 3), 'Dias parado em Negociação até alertar');
+        if (L.msgNoShow != null) await set('lead_msg_noshow', txt(L.msgNoShow, 500) || P.msgNoShow, 'Mensagem pra recuperar no-show ({nome})');
+        if (L.docDias != null) await set('doc_dias_parada', ni(L.docDias, 3), 'Dias parado em Documentação até alertar');
+      }
+    }
     if (c.folgas != null) await set('folgas', (c.folgas || []).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).join(', '), 'Dias sem expediente');
     if (c.meets) {
       const ah = ctx.acessosRaw[0].map(norm), col = ah.findIndex((x) => x.includes('meet'));
